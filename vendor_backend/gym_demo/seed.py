@@ -92,6 +92,8 @@ class Builder:
         self.expenses()
         self.enquiries()
         self.diet()
+        from gym_qr.models import QrConfig
+        QrConfig.objects.update_or_create(client=c, defaults={"enabled": True})        # leads can try QR check-in
         Counter.objects.update_or_create(client=c, key="member", defaults={"value": self.member_n})
         Counter.objects.update_or_create(client=c, key="receipt", defaults={"value": self.receipt_n})
         Counter.objects.update_or_create(client=c, key="enquiry", defaults={"value": self.enquiry_n})
@@ -255,8 +257,10 @@ class Builder:
                     ms = Membership.objects.filter(member=m, start_date__lte=d, end_date__gte=d).first()
                     if ms is None:
                         continue
+                    qr = d >= self.today - timedelta(days=20) and (m.id.int + d.toordinal()) % 5 < 3   # QR check-in since ~3 weeks
                     CheckIn.objects.create(client=c, member=m, membership=ms, checked_in_at=_aware(d, hh, rnd.randint(0, 59)),
-                                           local_date=d, source="front_desk", by_user=self.users_by_role["receptionist"])
+                                           local_date=d, source="qr" if qr else "front_desk",
+                                           by_user=None if qr else self.users_by_role["receptionist"])
         # progress for a few members
         for m in self.active_members[:4]:
             w = D(rnd.randint(70, 92))

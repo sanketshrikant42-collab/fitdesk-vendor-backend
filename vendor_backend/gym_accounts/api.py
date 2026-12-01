@@ -133,6 +133,7 @@ LIMITS = {
     "invite_ip": (10, timedelta(minutes=15)),
     "setup_ip": (10, timedelta(hours=1)),
     "pin_device": (5, timedelta(minutes=15)),
+    "qr_identify": (8, timedelta(minutes=15)),     # QR check-in: wrong mobile numbers per gym + IP
 }
 
 

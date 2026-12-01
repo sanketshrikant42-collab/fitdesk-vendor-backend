@@ -108,6 +108,7 @@ INSTALLED_APPS = [
     'control_panel',
     # Demo gym for leads ("Try the demo"), rebuilt nightly.
     'gym_demo',
+    'gym_qr',
 ]
 
 # --- Support-query email notifications -------------------------------------

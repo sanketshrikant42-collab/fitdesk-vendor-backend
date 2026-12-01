@@ -38,6 +38,8 @@ def healthz(request):
         return JsonResponse({"ok": False}, status=503)
 
 
+from gym_qr.urls import public_urlpatterns as qr_public_urls
+
 urlpatterns = [
     # fitdesk.crestlinetechnologies.in (or any address) opens the app straight away.
     path('', RedirectView.as_view(url='/app/', permanent=False)),
@@ -64,8 +66,10 @@ urlpatterns = [
     path('api/v1/auth/demo/', gym_demo_views.demo_sign_in),
     # Short links members get on WhatsApp (receipt / diet plan PDF).
     path('r/<str:code>', gym_auto_views.receipt_short),
+    *qr_public_urls,                    # /c/<token> QR check-in page, /p/<code> phone link
     path('d/<str:code>', gym_auto_views.diet_short),
     path('i/<str:code>', control_panel_views.invoice_short),
+    path('api/v1/', include('gym_qr.urls')),
     path('api/v1/', include('gym_core.urls')),
     path('api/v1/', include('gym_ops.urls')),
     path('api/v1/', include('gym_auto.urls')),
