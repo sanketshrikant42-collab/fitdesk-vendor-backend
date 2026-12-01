@@ -111,6 +111,10 @@ body.demo-on .page{padding-bottom:110px}
 .nav-dot{width:8px;height:8px;border-radius:50%;background:var(--wn);display:inline-block;margin-left:6px;vertical-align:middle}
 .me{cursor:pointer}
 @media(max-width:760px){.tk{grid-template-columns:1fr 1fr}}
+/* Install as an app (1 Dec 2026) */
+.inst-steps{display:grid;gap:12px}.inst-steps div{display:flex;gap:12px;align-items:flex-start;line-height:1.45;font-size:14px}
+.inst-steps i{width:24px;height:24px;border-radius:50%;background:var(--pl);color:var(--p-t);font-style:normal;font-weight:700;font-size:12.5px;display:grid;place-items:center;flex:none}
+.inst-link{display:inline-flex;align-items:center;gap:8px}
 /* My account (25 Nov 2026) */
 .md.narrow{width:min(460px,100%)}
 .acc-head{display:flex;align-items:center;gap:14px;margin-bottom:16px}
@@ -220,7 +224,8 @@ const AUV={
   <button type="button" class="au-demo" onclick="auDemo('owner')"><span class="dic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3l14 9-14 9V3z"/></svg></span><span><b>Try the demo</b><small>Explore a sample gym in one tap. No sign-up needed.</small></span><span class="go" aria-hidden="true">›</span></button>
   <div class="au-links"><a onclick="auShow('forgot')">Forgot password?</a>
    <span>Joining a gym? <a onclick="auShow('join')">Use your invite code</a></span>
-   <span>New gym owner? <a onclick="auShow('setup')">Set up your gym</a></span></div>`,
+   <span>New gym owner? <a onclick="auShow('setup')">Set up your gym</a></span>
+   <a class="inst-link ${instCan()?"":"hidden"}" onclick="instGo()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>Install FitDesk Pro on this device</a></div>`,
  gym:o=>`${back("signin")}<h2>Choose your gym</h2><p class="lead">This mobile number signs in to more than one gym.</p>
   <div class="au-f">${o.gyms.map(g=>`<button class="au-btn" onclick="auLogin('${esc(g.gym_code)}')">${esc(g.name)}</button>`).join("")}</div>`,
  setup:o=>`${back("signin")}<h2>Set up your gym</h2><p class="lead">For the gym owner, once. Crestline Technologies gives you the licence key and a one-time setup code at installation.</p>
@@ -358,6 +363,7 @@ function myAccount(){if(!ME)return;const d=auDevice();
    ${row('<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',"Change password","Use a new password to sign in","closeModal();auShow('changepw',{})")}
    ${row('<circle cx="12" cy="12" r="3"/><path d="M5 12h.01M19 12h.01M12 5h.01M12 19h.01"/>',ME.has_pin?"Change my PIN":"Set a PIN","For quick switching on a shared PC","myPin()")}
    ${row('<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',"Light / dark mode","Switch how the app looks","fdToggleTheme()")}
+   ${instIsApp()?"":row('<path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/>',"Install FitDesk Pro on this device",instIOS()?"Add it to your Home Screen":"Open it from an icon, like an app","closeModal();instGo()")}
   </div>
   ${row('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',"Sign out","","closeModal();auSignOut()","acc-out")}`);
  $("md").classList.add("narrow")}
@@ -367,6 +373,26 @@ function myPin(){modal(ME.has_pin?"Change my PIN":"Set a PIN",`<p class="muted" 
 async function savePin(){const j=await call("POST","me/pin/",{password:$("pn-pass").value,pin:$("pn-pin").value});if(!j.ok)return say("pnmsg",j.error==="bad_credentials"?"Password is wrong.":err(j));
  ME.has_pin=true;closeModal();say("gmsg","PIN saved. Use it on a shared PC to switch to your login.",true)}
 
+
+/* ======================= INSTALL AS AN APP (1 Dec 2026) ======================= */
+const INST={evt:null};
+try{if("serviceWorker" in navigator&&location.protocol!=="file:")navigator.serviceWorker.register("/app/sw.js",{scope:"/app/"}).catch(()=>{})}catch(e){}
+window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();INST.evt=e;instRefresh()});
+window.addEventListener("appinstalled",()=>{INST.evt=null;instRefresh();if(typeof say==="function"&&$("gmsg"))say("gmsg","FitDesk Pro is installed. Open it from your home screen or desktop.",true)});
+function instIsApp(){return matchMedia("(display-mode: standalone)").matches||navigator.standalone===true}
+function instIOS(){return /iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1)}
+function instCan(){return !instIsApp()&&(!!INST.evt||instIOS())}
+function instRefresh(){document.querySelectorAll(".inst-link").forEach(el=>el.classList.toggle("hidden",!instCan()))}
+async function instGo(){
+ if(INST.evt){const e=INST.evt;INST.evt=null;e.prompt();try{await e.userChoice}catch(x){}instRefresh();return}
+ if(instIOS())return modal("Add FitDesk Pro to your Home Screen",`<div class="inst-steps">
+   <div><i>1</i><span>Tap the <b>Share</b> button <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px"><path d="M12 3v13M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg> at the bottom of Safari.</span></div>
+   <div><i>2</i><span>Scroll down and tap <b>Add to Home Screen</b>.</span></div>
+   <div><i>3</i><span>Tap <b>Add</b>. FitDesk Pro appears on your Home Screen.</span></div></div>
+   <p class="muted" style="margin:14px 0 0;font-size:12.5px">This works in Safari. In another browser, open this page in Safari first.</p>`,`<button class="pr" onclick="closeModal()">Got it</button>`);
+ modal("Install FitDesk Pro",`<p style="margin-top:0">Your browser didn't offer installing just now. You can still add it:</p><div class="inst-steps">
+   <div><i>1</i><span><b>Chrome on Android:</b> tap <b>⋮</b> → <b>Install app</b> or <b>Add to Home screen</b>.</span></div>
+   <div><i>2</i><span><b>Edge or Chrome on a PC:</b> click the install icon at the right end of the address bar, or <b>⋯</b> → <b>Apps</b> → <b>Install FitDesk Pro</b>.</span></div></div>`,`<button class="pr" onclick="closeModal()">Got it</button>`)}
 /* ============================== TEAM & DEVICES ============================== */
 const MODS=[["dashboard","Dashboard"],["members","Members"],["attendance","Check-in & attendance"],["billing","Billing & renewals"],["plans","Plans"],["receipts","Receipts & reminders"],
  ["enquiries","Enquiries"],["trainers","Trainers"],["diet","Diet & nutrition"],["staff","Staff"],["expenses","Expenses"],["reports","Reports & export"],["settings","Gym settings"],["support","Support"]];

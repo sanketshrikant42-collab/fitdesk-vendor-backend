@@ -423,3 +423,70 @@ def test_app(request):
     Routed only when DEBUG=True."""
     from django.shortcuts import render
     return render(request, "gym_core/app.html")
+
+
+# ---------------------------------------------------------------------------
+# "Install app" support (1 Dec 2026): lets Chrome/Edge install /app/ as an app
+# with the FitDesk Pro icon, and gives iPhones a proper home-screen icon.
+# ---------------------------------------------------------------------------
+def app_manifest(request):
+    from django.http import JsonResponse
+    icon = lambda f, size, purpose="any": {"src": "/app/icons/" + f, "sizes": size,
+                                           "type": "image/png", "purpose": purpose}
+    data = {
+        "id": "/app/", "name": "FitDesk Pro", "short_name": "FitDesk",
+        "description": "Gym management: members, billing, check-ins, staff and payroll.",
+        "start_url": "/app/?source=installed", "scope": "/app/", "display": "standalone",
+        "background_color": "#020205", "theme_color": "#14122B", "orientation": "any",
+        "icons": [icon("icon-192.png", "192x192"), icon("icon-512.png", "512x512"),
+                  icon("icon-maskable-512.png", "512x512", "maskable")],
+    }
+    resp = JsonResponse(data, json_dumps_params={"indent": 1})
+    resp["Content-Type"] = "application/manifest+json"
+    resp["Cache-Control"] = "public, max-age=3600"
+    return resp
+
+
+# Network-only on purpose: it never keeps old copies of the app or any data,
+# so every update shows at once. It only shows a friendly page when offline.
+SERVICE_WORKER_JS = r"""
+self.addEventListener('install', e => self.skipWaiting());
+self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+const OFFLINE = '<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">'
+ + '<title>FitDesk Pro - offline</title><body style="margin:0;min-height:100vh;display:grid;place-items:center;'
+ + 'background:#14122B;color:#fff;font-family:system-ui,sans-serif;text-align:center;padding:24px">'
+ + '<div><div style="font-size:44px">&#128246;</div><h2 style="margin:12px 0 6px">No internet connection</h2>'
+ + '<p style="color:#c9c6e6;margin:0 0 20px">FitDesk Pro needs the internet. Check Wi-Fi or mobile data.</p>'
+ + '<button onclick="location.reload()" style="height:44px;padding:0 22px;border:0;border-radius:12px;'
+ + 'background:#6D5DF6;color:#fff;font-weight:700;font-size:15px">Try again</button></div>';
+self.addEventListener('fetch', e => {
+  if (e.request.mode !== 'navigate') return;          // API calls etc. go straight to the network
+  e.respondWith(fetch(e.request).catch(() =>
+    new Response(OFFLINE, {headers: {'Content-Type': 'text/html; charset=utf-8'}})));
+});
+"""
+
+
+def app_service_worker(request):
+    from django.http import HttpResponse
+    resp = HttpResponse(SERVICE_WORKER_JS, content_type="application/javascript")
+    resp["Cache-Control"] = "no-cache"
+    resp["Service-Worker-Allowed"] = "/app/"
+    return resp
+
+
+APP_ICONS = {"icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png",
+             "favicon-32.png", "favicon.ico"}
+
+
+def app_icon(request, name):
+    """App icons, served straight from gym_core/static/fitdesk/icons so they
+    don't depend on collectstatic."""
+    from pathlib import Path
+    from django.http import FileResponse, Http404
+    if name not in APP_ICONS:
+        raise Http404
+    path = Path(__file__).resolve().parent / "static" / "fitdesk" / "icons" / name
+    resp = FileResponse(open(path, "rb"), content_type="image/x-icon" if name.endswith(".ico") else "image/png")
+    resp["Cache-Control"] = "public, max-age=604800"
+    return resp

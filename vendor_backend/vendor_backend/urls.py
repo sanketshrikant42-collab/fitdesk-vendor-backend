@@ -56,6 +56,10 @@ urlpatterns = [
     path('api/v1/', include('gym_accounts.urls')),
     # The FitDesk Pro web app for gyms (sign-in screens + the whole app).
     path('app/', gym_core_views.app_page, name='fitdesk_app'),
+    path('app/manifest.webmanifest', gym_core_views.app_manifest, name='fitdesk_manifest'),
+    path('app/sw.js', gym_core_views.app_service_worker, name='fitdesk_sw'),
+    path('app/icons/<str:name>', gym_core_views.app_icon, name='fitdesk_icon'),
+    path('favicon.ico', gym_core_views.app_icon, {'name': 'favicon.ico'}),
     # One-tap sign-in to the demo gym ("Try the demo").
     path('api/v1/auth/demo/', gym_demo_views.demo_sign_in),
     # Short links members get on WhatsApp (receipt / diet plan PDF).
