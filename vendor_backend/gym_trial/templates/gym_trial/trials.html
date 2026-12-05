@@ -1,0 +1,69 @@
+{% extends "control_panel/base.html" %}
+{% block title %}Free trials{% endblock %}
+{% block main %}
+<div class="head"><div><h1>Free trials</h1><p class="sub">Requests from "Start a free trial" on the sign-in page. Approving creates the gym with a 14-day trial licence (up to 50 members).</p></div></div>
+
+{% if rev %}
+<div class="reveal">
+ <div class="small" style="color:#C9C6E6">Trial approved · {{ rev.gym }} · runs until {{ rev.ends }}</div>
+ <div style="margin:6px 0 2px">Owner setup code (shown once): <span class="code">{{ rev.code }}</span></div>
+ <div class="small" style="color:#C9C6E6">Licence key {{ rev.key }} · the WhatsApp message has a setup link that fills these in.</div>
+ <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+  <a class="btn pr" style="background:#1FA855;border-color:#1FA855" href="{{ rev.wa }}" target="_blank" rel="noopener">Send setup link on WhatsApp</a>
+  <button class="btn" type="button" onclick="navigator.clipboard.writeText(document.getElementById('tx').value);this.textContent='Copied'">Copy message</button>
+  <a class="btn" href="/control/gyms/{{ rev.client_id }}/">Open the gym</a>
+ </div>
+ <textarea id="tx" readonly style="display:none">{{ rev.text }}</textarea>
+</div>
+{% endif %}
+
+<section class="card" style="padding:0;overflow:hidden">
+ <div style="display:flex;gap:6px;padding:12px;border-bottom:1px solid #EEEDF5;flex-wrap:wrap">
+  {% for k, l, n in tabs %}<a class="btn sm {% if tab == k %}pr{% endif %}" href="/control/trials/?tab={{ k }}">{{ l }} · {{ n }}</a>{% endfor %}
+ </div>
+ {% if rows %}
+ <div style="overflow-x:auto"><table>
+  <thead><tr><th>Gym</th><th>Owner</th><th>City</th><th>Members</th><th>{% if tab == 'waiting' or tab == 'declined' %}Sent{% else %}Trial{% endif %}</th><th></th></tr></thead>
+  <tbody>
+  {% for x in rows %}{% with r=x.r %}
+   <tr>
+    <td><b>{% if r.client_id %}<a href="/control/gyms/{{ r.client_id }}/">{{ r.gym_name }}</a>{% else %}{{ r.gym_name }}{% endif %}</b>
+     {% if r.address %}<div class="small muted">{{ r.address }}</div>{% endif %}
+     {% if r.current_software %}<div class="small muted">Uses now: {{ r.current_software }}</div>{% endif %}
+     {% if r.note %}<div class="small" style="color:#4B3FD6">Note: {{ r.note }}</div>{% endif %}</td>
+    <td>{{ r.owner_name }}<div class="small muted">{{ r.phone }} · <a href="{{ x.wa }}" target="_blank" rel="noopener" style="color:#157F3D">WhatsApp</a> · <a href="tel:{{ r.phone }}">Call</a></div></td>
+    <td>{{ r.city }}</td>
+    <td>{{ r.size_label|default:"—" }}</td>
+    <td class="small">
+     {% if tab == 'waiting' or tab == 'declined' %}{{ r.created_at|timesince }} ago
+     {% elif tab == 'active' %}<span class="chip {% if x.days_left <= 3 %}warn{% else %}info{% endif %}">{{ x.days_left }} day{{ x.days_left|pluralize }} left</span><div class="muted">ends {{ x.lic.expiry_date|date:"j M Y" }}{% if r.extended_days %} · extended {{ r.extended_days }} days{% endif %}</div>
+     {% elif tab == 'ended' %}<span class="chip bad">Ended {{ x.lic.expiry_date|date:"j M" }}</span><div class="muted">data kept until {{ x.delete_on|date:"j M Y" }}</div>
+     {% elif tab == 'delete' %}<span class="chip bad">Ended {{ x.lic.expiry_date|date:"j M" }}</span><div class="muted">kept {{ keep_days }} days: delete now{% if r.deletion_notified_at %} · email sent {{ r.deletion_notified_at|date:"j M" }}{% endif %}</div>
+     {% elif tab == 'bought' %}<span class="chip ok">Bought {{ r.converted_at|date:"j M Y" }}</span>{% endif %}
+    </td>
+    <td style="white-space:nowrap;text-align:right">
+     {% if tab == 'waiting' %}
+      <form method="post" action="/control/trials/{{ r.id }}/act/" style="display:inline">{% csrf_token %}<input type="hidden" name="act" value="approve"><input type="hidden" name="tab" value="waiting"><button class="btn sm pr" type="submit">Approve trial</button></form>
+      <form method="post" action="/control/trials/{{ r.id }}/act/" style="display:inline" onsubmit="return confirm('Decline the trial for {{ r.gym_name|escapejs }}?')">{% csrf_token %}<input type="hidden" name="act" value="decline"><input type="hidden" name="tab" value="waiting"><button class="btn sm" type="submit">Decline</button></form>
+     {% elif tab == 'active' or tab == 'ended' or tab == 'delete' %}
+      <form method="post" action="/control/trials/{{ r.id }}/act/" style="display:inline">{% csrf_token %}<input type="hidden" name="act" value="extend"><input type="hidden" name="tab" value="{{ tab }}"><button class="btn sm" type="submit">Extend 7 days</button></form>
+      <a class="btn sm" href="/control/money/?gym={{ r.client_id }}">Record payment</a>
+     {% endif %}
+    </td>
+   </tr>
+   {% if tab == 'delete' %}
+   <tr><td colspan="6" style="border-top:0;padding-top:0">
+    <form method="post" action="/control/trials/{{ r.id }}/act/" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap" onsubmit="return confirm('Delete ALL data of {{ r.gym_name|escapejs }}? This cannot be undone.')">{% csrf_token %}
+     <input type="hidden" name="act" value="delete"><input type="hidden" name="tab" value="delete">
+     <span class="small muted">To delete members, bills and everything else of this gym, type its name:</span>
+     <input name="confirm" placeholder="{{ r.gym_name }}" style="max-width:240px;height:32px">
+     <button class="btn sm danger" type="submit">Delete data</button></form></td></tr>
+   {% endif %}
+  {% endwith %}{% endfor %}
+  </tbody></table></div>
+ {% else %}
+  <div class="muted" style="padding:30px 16px;text-align:center">{% if tab == 'waiting' %}No trial requests waiting.{% elif tab == 'delete' %}Nothing to delete.{% else %}Nothing here yet.{% endif %}</div>
+ {% endif %}
+</section>
+<p class="small muted" style="margin-top:12px">When a trial gym pays, use <b>Record a payment</b> in Renewals &amp; money: the trial becomes a normal licence and keeps all its data. Ended trials are kept {{ keep_days }} days, then listed under <b>Ready to delete</b> (you also get an email once email is set up).</p>
+{% endblock %}

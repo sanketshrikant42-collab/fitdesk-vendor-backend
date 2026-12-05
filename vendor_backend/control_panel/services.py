@@ -53,6 +53,9 @@ def gym_rows(q="", filt=""):
                                  | Q(city__icontains=q) | Q(licenses__key__icontains=q)).distinct()
     from gym_demo.models import DemoGym
     demo_ids = set(DemoGym.objects.values_list("client_id", flat=True))
+    from gym_trial.models import TrialRequest
+    trial_ids = set(TrialRequest.objects.filter(client__isnull=False, converted_at__isnull=True)
+                    .values_list("client_id", flat=True))
     rows = []
     for c in clients:
         lic = c.current_license
@@ -65,14 +68,15 @@ def gym_rows(q="", filt=""):
              "new_app": new_app, "old_app": old_app,
              "members": c.members_n if new_app else None, "open_support": c.open_support,
              "last_seen": _max(c.lic_seen, c.dev_seen, c.app_seen), "last_backup": c.last_backup,
-             "is_demo": c.id in demo_ids,
+             "is_demo": c.id in demo_ids, "is_trial": c.id in trial_ids,
              "is_test": c.id in demo_ids or "test" in (c.gym_name + " " + c.notes).lower(),
              "wa": wa_digits(c.phone)}
         r["soon"] = st == "active" and days is not None and days <= SOON_DAYS
-        r["badge"] = ("Demo" if r["is_demo"] else "Test" if r["is_test"] and st == "active" else
+        r["badge"] = ("Demo" if r["is_demo"] else "Trial" if r["is_trial"] and st == "active" else
+                      "Trial ended" if r["is_trial"] else "Test" if r["is_test"] and st == "active" else
                       {"active": "Ending soon" if r["soon"] else "Active", "expired": "Expired", "suspended": "Suspended",
                        "revoked": "Revoked", "no_licence": "No licence"}[st])
-        r["badge_cls"] = {"Active": "ok", "Test": "info", "Demo": "info", "Ending soon": "warn"}.get(r["badge"], "bad")
+        r["badge_cls"] = {"Active": "ok", "Test": "info", "Demo": "info", "Trial": "info", "Ending soon": "warn"}.get(r["badge"], "bad")
         rows.append(r)
     if filt == "soon":
         rows = [r for r in rows if r["soon"]]
@@ -237,6 +241,8 @@ def record_payment(client, amount, mode, paid_on, months=0, reference="", note="
                 p.save()
                 AuditLog.record("payment_recorded", license=lic, client=client, by="control_panel",
                                 invoice=p.invoice_no, amount=str(amount), mode=mode)
+                from gym_trial.services import mark_converted
+                mark_converted(client, by)                     # a free-trial gym that pays is a normal gym now
                 return p
         except IntegrityError:
             if attempt == 2:

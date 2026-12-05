@@ -79,7 +79,15 @@ def licence_for(client):
 def require_active_licence(client):
     lic, status = licence_for(client)
     if status != License.STATUS_ACTIVE:
-        raise ApiError(403, "licence_inactive", f"This gym's FitDesk Pro licence is {status.replace('_', ' ')}.", licence_status=status)
+        extra = {"licence_status": status}
+        try:                                    # free trial that ended: the app shows "Your free trial has ended"
+            from gym_trial.services import ended_trial
+            t = ended_trial(client)
+            if t:
+                extra["trial"] = t
+        except Exception:                       # noqa: BLE001 - never hide the real licence error
+            pass
+        raise ApiError(403, "licence_inactive", f"This gym's FitDesk Pro licence is {status.replace('_', ' ')}.", **extra)
     return lic
 
 
@@ -134,6 +142,7 @@ LIMITS = {
     "setup_ip": (10, timedelta(hours=1)),
     "pin_device": (5, timedelta(minutes=15)),
     "qr_identify": (8, timedelta(minutes=15)),     # QR check-in: wrong mobile numbers per gym + IP
+    "trial_request": (5, timedelta(hours=1)),      # free-trial requests per IP
 }
 
 

@@ -453,6 +453,9 @@ def fitness_json(f):
 
 
 def save_member(request, data, member=None):
+    if member is None:
+        from gym_trial.services import check_member_limit
+        check_member_limit(request.client)          # free trial: up to 50 members
     m = member or Member(client=request.client, created_by=request.staff)
     if member is not None and "version" in data and int(data["version"] or 0) != member.version:
         raise ApiError(409, "edit_conflict", "Someone else changed this member a moment ago. Reload and try again.",

@@ -59,6 +59,10 @@ aside a .badge{margin-left:auto;background:var(--dg);color:#fff;border-radius:99
 .aq-s button.on[data-v="Absent"]{background:#dc2626;border-color:#dc2626;color:#fff}
 .aq-s button.on[data-v="Paid Leave"],.aq-s button.on[data-v="Weekly Off"],.aq-s button.on[data-v="Holiday"]{background:var(--p);border-color:var(--p);color:var(--on-p)}
 @media(max-width:640px){.attbar{flex-wrap:wrap}.attbar .pg{display:none}.aq-r{flex-direction:column;align-items:stretch}.aq-s{justify-content:flex-start}}
+.trialbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:9px 24px;font-size:13.5px;background:color-mix(in srgb,#F59E0B 10%,var(--surface));border-bottom:1px solid color-mix(in srgb,#F59E0B 35%,var(--bd));color:var(--t1)}
+.trialbar .chip{background:color-mix(in srgb,#F59E0B 22%,var(--surface));color:#8A4A06;font-weight:700}.trialbar.warn{background:color-mix(in srgb,var(--dg) 9%,var(--surface))}
+.trialbar .tb-buy{margin-left:auto;display:inline-flex;align-items:center;height:32px;padding:0 14px;border-radius:9px;background:var(--p);color:#fff;font-weight:700;text-decoration:none;white-space:nowrap}
+@media(max-width:640px){.trialbar{padding:8px 14px;font-size:12.5px}.trialbar .tb-m{display:none}}
 /* QR check-in (1 Dec 2026) */
 .sw{width:48px;height:28px;border-radius:99px;border:0;background:var(--bd2);position:relative;padding:0;cursor:pointer;flex:none;transition:background .15s}
 .sw i{position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:left .15s}
@@ -275,6 +279,7 @@ table.mini td{padding:8px 4px}table.mini tr:last-child td{border-bottom:0}
   <button class="theme-btn" data-theme-btn onclick="fdToggleTheme()"></button>
   <div class="me" id="me"></div>
  </div>
+ <div id="trialbar" class="trialbar hidden"></div>
  <main class="page" id="main">
  <div class="msg" id="gmsg"></div>
 
@@ -554,7 +559,7 @@ window.addEventListener("hashchange",()=>show(location.hash.slice(1)));
 async function who(){const j=await call("GET","me/");if(!j.ok){ME=null;GYM=null;if(!document.body.classList.contains("auth-on"))auShow("signin",j.status===0?{msg:esc(err(j))}:{});return}
  if(j.user.must_change_password){ME=j.user;GYM=j.gym;return auShow("changepw",{forced:true})}
  document.body.classList.remove("auth-on");
- ME=j.user;GYM=j.gym;navPerms();brandLogo();if(typeof demoBar==="function")demoBar();$("me").innerHTML=`<div class="av">${ini(ME.name)}</div><div class="nm2"><b>${esc(ME.name)}</b><br><span class="muted">${esc(ME.role)} · ${esc(GYM.name)}</span></div>`;$("hello").textContent=`${greet()}, ${ME.name.split(" ")[0]}`;show(location.hash.slice(1)||"dash");
+ ME=j.user;GYM=j.gym;navPerms();brandLogo();if(typeof demoBar==="function")demoBar();trialBar();$("me").innerHTML=`<div class="av">${ini(ME.name)}</div><div class="nm2"><b>${esc(ME.name)}</b><br><span class="muted">${esc(ME.role)} · ${esc(GYM.name)}</span></div>`;$("hello").textContent=`${greet()}, ${ME.name.split(" ")[0]}`;show(location.hash.slice(1)||"dash");
  if(ME.role==="owner")call("GET","team/summary/").then(t=>{if(!t.ok)return;teamDot(t.pending_devices);if(t.pending_devices&&location.hash!=="#team")
   {$("gmsg").innerHTML=`<b>${t.pending_devices} device${t.pending_devices>1?"s are":" is"} waiting for your approval.</b> <a class="link" href="#team">Review in Team &amp; devices</a>`;$("gmsg").className="msg show"}})}
 
@@ -1274,6 +1279,11 @@ function foodEdit(id,pre){const f=pre||FOODS.find(x=>String(x.id)===String(id))|
  $("fl_title").textContent=own?`Edit ${f.name}`:f.builtin?`Your own values for ${f.name} (replaces the built-in one)`:pre?"Add this food":"Add a food";$("fl_name").focus()}
 async function foodSave(){const b={name:V("fl_name"),serving_qty:V("fl_qty"),serving_unit:V("fl_unit"),kcal:V("fl_kcal"),protein_g:V("fl_p"),carbs_g:V("fl_c"),fat_g:V("fl_f"),allergens:[...document.querySelectorAll(".fl_al:checked")].map(c=>c.value).join("")};if(V("fl_id"))b.id=+V("fl_id");
  const j=await call("POST","diet/foods/",b);if(!j.ok)return say("flmsg",err(j));FOODS=null;await loadFoods();FL_TAB="own";foodList();foodEdit();say("flmsg",`Saved ${j.food.name}.`+(j.warning?` Check: ${j.warning}`:""),!j.warning)}
+/* ============================== FREE TRIAL BANNER (5 Dec 2026) ============================== */
+function trialBar(){const el=$("trialbar");if(!el)return;const t=GYM&&GYM.trial;if(!t){el.classList.add("hidden");return}
+ const d=t.days_left,end=new Date(t.ends).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"}),full=t.members>=t.member_limit;
+ el.className="trialbar"+(d<=3?" warn":"");
+ el.innerHTML=`<span class="chip">Free trial</span><span><b>${d===0?"Last day today":d+" day"+(d===1?"":"s")+" left"}</b> · ends ${end}. <span class="tb-m">${t.members} of ${t.member_limit} members${full?" (full)":""}. Your data stays when you buy.</span></span>${ME&&ME.role==="owner"?`<a class="pr tb-buy" href="${esc(t.buy)}" target="_blank" rel="noopener">Buy FitDesk Pro</a>`:""}`}
 /* ============================== QR CHECK-IN SETTINGS ============================== */
 let QRS=null;
 async function qrCard(){const box=$("qrcard");if(!box)return;const j=await call("GET","gym/settings/qr/");if(!j.ok){box.remove();return}QRS=j.qr;const q=QRS,own=ME&&ME.role==="owner";

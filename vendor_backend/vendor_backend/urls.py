@@ -39,6 +39,7 @@ def healthz(request):
 
 
 from gym_qr.urls import public_urlpatterns as qr_public_urls
+from gym_trial import urls as trial_urls
 
 urlpatterns = [
     # fitdesk.crestlinetechnologies.in (or any address) opens the app straight away.
@@ -46,6 +47,7 @@ urlpatterns = [
     path('healthz/', healthz),
     path('admin/', admin.site.urls),
     # Crestline's own control panel (superuser only).
+    path('control/trials/', include(trial_urls.control_urlpatterns)),
     path('control/', include('control_panel.urls')),
     path('api/', include('licensing.urls')),
 
@@ -66,9 +68,11 @@ urlpatterns = [
     path('api/v1/auth/demo/', gym_demo_views.demo_sign_in),
     # Short links members get on WhatsApp (receipt / diet plan PDF).
     path('r/<str:code>', gym_auto_views.receipt_short),
+    *trial_urls.public_urlpatterns,     # /s/<code> free-trial setup link
     *qr_public_urls,                    # /c/<token> QR check-in page, /p/<code> phone link
     path('d/<str:code>', gym_auto_views.diet_short),
     path('i/<str:code>', control_panel_views.invoice_short),
+    path('api/v1/', include(trial_urls.api_urlpatterns)),
     path('api/v1/', include('gym_qr.urls')),
     path('api/v1/', include('gym_core.urls')),
     path('api/v1/', include('gym_ops.urls')),

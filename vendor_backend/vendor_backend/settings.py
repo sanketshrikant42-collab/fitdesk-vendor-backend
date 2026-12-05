@@ -109,6 +109,7 @@ INSTALLED_APPS = [
     # Demo gym for leads ("Try the demo"), rebuilt nightly.
     'gym_demo',
     'gym_qr',
+    'gym_trial',
 ]
 
 # --- Support-query email notifications -------------------------------------

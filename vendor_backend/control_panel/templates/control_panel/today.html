@@ -18,6 +18,16 @@
 <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px" class="tgrid">
  <section class="card" style="grid-column:span 2">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><h2>To do today</h2><span class="small muted">{{ s.todo|length }} item{{ s.todo|length|pluralize }}</span></div>
+  {% if badges.trials_waiting %}
+   <div class="todo"><div class="ic info"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m12 2 3 7h7l-5.5 4.5 2 7.5L12 16.5 5.5 21l2-7.5L2 9h7z"/></svg></div>
+    <div class="tx"><b>{{ badges.trials_waiting }} free-trial request{{ badges.trials_waiting|pluralize }}</b> waiting for you<div class="small muted">From "Start a free trial" on the sign-in page</div></div>
+    <a class="btn sm pr" href="/control/trials/?tab=waiting">Review</a></div>
+  {% endif %}
+  {% if badges.trials_delete %}
+   <div class="todo"><div class="ic warn"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg></div>
+    <div class="tx"><b>{{ badges.trials_delete }} ended trial{{ badges.trials_delete|pluralize }}</b> ready to delete<div class="small muted">Ended 45+ days ago and not bought</div></div>
+    <a class="btn sm" href="/control/trials/?tab=delete">Review</a></div>
+  {% endif %}
   {% for t in s.todo %}
    {% if t.kind == "renew" or t.kind == "expired" %}
    <div class="todo">

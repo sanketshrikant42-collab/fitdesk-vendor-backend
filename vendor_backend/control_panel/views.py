@@ -140,7 +140,10 @@ def nav_badges():
         hw = S.warnings_count()
     except Exception:                      # noqa: BLE001 - a badge must never break a page
         hw = 0
-    return {"ending_soon": sum(1 for r in rows if r["soon"] and not r["is_test"]),
+    from gym_trial.views import trial_badges
+    tb = trial_badges()
+    return {"trials_waiting": tb["waiting"], "trials_delete": tb["delete"],
+            "ending_soon": sum(1 for r in rows if r["soon"] and not r["is_test"] and not r["is_trial"]),
             "open_support": SupportQuery.objects.filter(status=SupportQuery.STATUS_OPEN).count(),
             "health_warn": hw}
 
@@ -193,6 +196,8 @@ def gym_renew(request, client_id):
     lic.expiry_date = S.renew_to(lic, months)
     lic.save(update_fields=["expiry_date"])
     _audit("licence_renewed", c, lic, request, months=months, old_expiry=old.isoformat(), new_expiry=lic.expiry_date.isoformat())
+    from gym_trial.services import mark_converted
+    mark_converted(c, request.user.username)
     messages.success(request, f"Renewed for {months} month{'s' if months > 1 else ''}: valid until {lic.expiry_date:%d %b %Y}.")
     return redirect(f"/control/gyms/{c.id}/")
 

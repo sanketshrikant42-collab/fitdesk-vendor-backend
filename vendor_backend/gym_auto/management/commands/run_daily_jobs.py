@@ -30,6 +30,12 @@ class Command(BaseCommand):
             created = generate(client, on)
             n += 1
             self.stdout.write(f"{client.gym_name}: {on} {created or 'nothing new'}")
+        try:                                            # free trials ended 45+ days ago: tell Crestline once
+            k = __import__("gym_trial.services", fromlist=["housekeeping"]).housekeeping()
+            if k:
+                self.stdout.write(f"Trials ready to delete (email sent): {k}")
+        except Exception as e:                          # noqa: BLE001 - never stop the gyms' jobs
+            self.stderr.write(f"Trial housekeeping failed: {e}")
         self.stdout.write(self.style.SUCCESS(f"Done for {n} gym(s)."))
 
     def refresh_demo(self):

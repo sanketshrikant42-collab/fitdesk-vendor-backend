@@ -69,7 +69,8 @@ def me(request):
                "gym": {"id": request.client.id, "name": request.client.gym_name,
                        "gym_code": GymProfile.for_client(request.client).gym_code,
                        "demo": __import__("gym_demo.guard", fromlist=["is_demo"]).is_demo(request.client.id),
-                       "has_logo": _has_logo(request.client)},
+                       "has_logo": _has_logo(request.client),
+                       "trial": __import__("gym_trial.services", fromlist=["trial_info"]).trial_info(request.client)},
                "licence": S.licence_json(request.client), "server_time": timezone.now().isoformat()})
 
 
