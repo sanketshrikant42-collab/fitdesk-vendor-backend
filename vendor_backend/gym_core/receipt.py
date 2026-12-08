@@ -59,7 +59,7 @@ def receipt_view(b, s):
         "gym": {"name": s.gym_name, "tagline": s.tagline, "address": [l for l in (s.address or "").splitlines() if l.strip()],
                 "contact": contact, "gstin": s.gstin},
         "logo": logo_data_uri(s),
-        "receipt_no": b["receipt_no"], "date": nice_date(b["created_at"]),
+        "receipt_no": b["receipt_no"], "date": nice_date(b.get("bill_date") or b["created_at"]),
         "status": b["payment_status"], "status_ok": b["payment_status"] == "Paid",
         "cancelled": (b["cancelled_reason"] or "Cancelled") if b["status"] == "cancelled" else "",
         "member": {"name": b["member"]["name"], "sub": f"{b['member']['code']} · {b['member']['phone']}"},

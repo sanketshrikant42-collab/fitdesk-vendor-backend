@@ -29,6 +29,7 @@ urlpatterns = [
     path("bills/<uuid:bill_id>/", views.bill_detail),
     path("bills/<uuid:bill_id>/payments/", views.bill_payment),
     path("bills/<uuid:bill_id>/cancel/", views.bill_cancel),
+    path("bills/<uuid:bill_id>/date/", views.bill_change_date),
     path("bills/<uuid:bill_id>/receipt/", views.bill_receipt),
     path("memberships/<uuid:membership_id>/freeze/", views.membership_freeze),
     path("memberships/<uuid:membership_id>/freezes/<int:freeze_id>/end/", views.membership_unfreeze),

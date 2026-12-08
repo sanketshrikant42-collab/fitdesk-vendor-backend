@@ -168,7 +168,7 @@ class Builder:
                                 trainer_share_includes_gst=True, created_by=self.users_by_role["receptionist"],
                                 client_ref=f"demo-{self.receipt_n}")
         bill_day = min(start, self.today)
-        stamp(Bill, b.pk, created_at=_aware(bill_day, self.rnd.randint(7, 20), self.rnd.randint(0, 59)))
+        stamp(Bill, b.pk, created_at=_aware(bill_day, self.rnd.randint(7, 20), self.rnd.randint(0, 59)), bill_date=bill_day)
         Membership.objects.create(client=c, member=m, bill=b, plan=plan, trainer=trainer, start_date=start, end_date=end,
                                   original_end_date=end, status=Membership.STATUS_ACTIVE)
         if paid > 0:

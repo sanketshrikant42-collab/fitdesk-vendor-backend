@@ -206,12 +206,12 @@ def gst(client, frm, to):
     from gym_core.models import GymSettings
     out = _base("gst", "GST report & sales register", frm, to)
     start, end, tz = _bounds(client, frm, to)
-    bills = (Bill.objects.filter(client=client, status=Bill.STATUS_ACTIVE, created_at__gte=start, created_at__lt=end)
-             .select_related("member", "plan").annotate(p=Sum("payments__amount")).order_by("created_at"))
+    bills = (Bill.objects.filter(client=client, status=Bill.STATUS_ACTIVE, bill_date__gte=frm, bill_date__lte=to)
+             .select_related("member", "plan").annotate(p=Sum("payments__amount")).order_by("bill_date", "created_at"))
     gs = GymSettings.for_client(client)
     gst_rows, reg, tot = [], [], defaultdict(Decimal)
     for b in bills:
-        d = b.created_at.astimezone(tz).date().isoformat()
+        d = b.bill_date.isoformat()
         taxable = b.total - b.gst_amount
         half = R.money(b.gst_amount / 2)
         cgst, sgst = half, b.gst_amount - half

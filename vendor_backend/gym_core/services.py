@@ -575,6 +575,9 @@ def bill_json(b, with_links=True, base=None):
                          "paid_on": p.paid_on.isoformat(), "trainer_share": str(p.trainer_share), "gym_share": str(p.gym_share),
                          "received_by": p.received_by.name if p.received_by_id else None} for p in b.payments.all()],
            "remarks": b.remarks, "created_at": b.created_at.isoformat(),
+           "bill_date": (b.bill_date or b.created_at.date()).isoformat(),
+           "date_changed": {"at": b.date_changed_at.isoformat(), "by": b.date_changed_by.name if b.date_changed_by_id else None}
+           if b.date_changed_at else None,
            "created_by": b.created_by.name if b.created_by_id else None, "cancelled_reason": b.cancelled_reason}
     if with_links:
         ctx = {"gym_name": s.gym_name, "member_name": b.member.name, "receipt_no": b.receipt_no, "plan_name": b.plan.name,
@@ -665,6 +668,24 @@ def _check_payment(data, due):
     return amount, mode, str(data.get("reference_no") or "")[:60]
 
 
+BACKDATE_DAYS = 365
+
+
+def _past_date(request, value, field, label):
+    """A bill or payment date: today by default. Only the owner or a manager may
+    back-date (up to a year, e.g. a bill the desk forgot to make); never the future."""
+    today = today_for(request.client)
+    d = parse_date(value, field, today)
+    if d > today:
+        raise ApiError(400, f"future_{field}", f"The {label} can't be in the future.")
+    if d < today:
+        if request.staff.role not in ("owner", "manager"):
+            raise ApiError(403, "backdate_not_allowed", f"Only the owner or a manager can set an earlier {label}.")
+        if (today - d).days > BACKDATE_DAYS:
+            raise ApiError(400, f"old_{field}", f"The {label} can be at most one year back.")
+    return d
+
+
 def create_bill(request, data):
     ref = str(data.get("client_ref") or "")[:64]
     if ref:
@@ -677,7 +698,8 @@ def create_bill(request, data):
     if i["fee"] != i["plan"].fee and not has_perm(request.staff, "billing", "edit"):
         raise ApiError(403, "permission_denied", "Your role can't change the plan fee.", module="billing", action="edit")
     amount, mode, refno = _check_payment(data, i["total"])
-    paid_on = parse_date(data.get("payment_date"), "payment_date", today_for(request.client))
+    bill_date = _past_date(request, data.get("bill_date"), "bill_date", "bill date")
+    paid_on = _past_date(request, data.get("payment_date") or bill_date.isoformat(), "payment_date", "payment date")
     s = i["settings"]
     with transaction.atomic():
         b = Bill.objects.create(
@@ -687,14 +709,16 @@ def create_bill(request, data):
             gst_inclusive=i["gst_inclusive"],
             total=i["total"], is_personal_training=i["plan"].is_personal_training,
             trainer_share_percent=i["plan"].trainer_share_percent, trainer_share_includes_gst=s.trainer_share_includes_gst,
-            remarks=str(data.get("remarks") or "")[:300], client_ref=ref, created_by=request.staff, device=request.device)
+            remarks=str(data.get("remarks") or "")[:300], client_ref=ref, created_by=request.staff, device=request.device,
+            bill_date=bill_date)
         for m in i["covered"]:
             Membership.objects.create(client=request.client, member=m, bill=b, plan=i["plan"], trainer=i["trainer"],
                                       start_date=i["start"], end_date=i["end"], original_end_date=i["end"],
                                       sessions_total=i["plan"].pt_sessions)
         if amount > 0:
             _add_payment(request, b, amount, mode, refno, paid_on)
-    log(request, "bill_created", b.receipt_no, member=i["payer"].name, plan=i["plan"].name, total=str(b.total), paid=str(amount))
+    extra = {"bill_date": bill_date.isoformat()} if bill_date != today_for(request.client) else {}
+    log(request, "bill_created", b.receipt_no, member=i["payer"].name, plan=i["plan"].name, total=str(b.total), paid=str(amount), **extra)
     return b, True
 
 
@@ -720,7 +744,7 @@ def collect_payment(request, bill, data):
         if amount <= 0:
             raise ApiError(400, "bad_amount_paid", "Enter the amount received.")
         p = _add_payment(request, b, amount, mode, refno,
-                         parse_date(data.get("payment_date"), "payment_date", today_for(request.client)))
+                         _past_date(request, data.get("payment_date"), "payment_date", "payment date"))
     log(request, "payment_received", b.receipt_no, amount=str(p.amount), mode=p.mode)
     return b
 
@@ -1022,10 +1046,9 @@ def dashboard_insights(request):
     months6 = _months_back(on, 6)
     jr = {k: {"month": k, "new": 0, "renewal": 0} for k in months6}
     first = date(int(months6[0][:4]), int(months6[0][5:]), 1)
-    for kind, created in (Bill.objects.filter(client=client, status=Bill.STATUS_ACTIVE, member__in=members,
-                                              created_at__date__gte=first - timedelta(days=1))
-                          .values_list("kind", "created_at")):
-        k = _month_key(timezone.localtime(created, tz).date())
+    for kind, bdate in (Bill.objects.filter(client=client, status=Bill.STATUS_ACTIVE, member__in=members,
+                                            bill_date__gte=first).values_list("kind", "bill_date")):
+        k = _month_key(bdate)
         if k in jr:
             jr[k]["new" if kind == Bill.KIND_NEW else "renewal"] += 1
     out["joins_6m"] = list(jr.values())
@@ -1078,3 +1101,25 @@ def dashboard_insights(request):
                                        "open_all": Enquiry.objects.filter(client=client, is_archived=False,
                                                                           status__in=Enquiry.OPEN).count()}
     return out
+
+
+def change_bill_date(request, bill, data):
+    """Owner only: fix the date of a bill made late (e.g. RCPT printed today for
+    a membership paid months ago). Payments dated on the old bill date move too."""
+    if request.staff.role != "owner":
+        raise ApiError(403, "owner_only", "Only the owner can change a bill's date.")
+    if bill.status != Bill.STATUS_ACTIVE:
+        raise ApiError(400, "bill_cancelled", "This bill was cancelled.")
+    new = _past_date(request, data.get("bill_date"), "bill_date", "bill date")
+    old = bill.bill_date
+    if new == old:
+        return bill, 0
+    moved = 0
+    with transaction.atomic():
+        if data.get("move_payments", True):
+            moved = bill.payments.filter(paid_on=old).update(paid_on=new)
+        bill.bill_date, bill.date_changed_at, bill.date_changed_by = new, timezone.now(), request.staff
+        bill.save(update_fields=["bill_date", "date_changed_at", "date_changed_by"])
+    log(request, "bill_date_changed", bill.receipt_no, member=bill.member.name, old=old.isoformat() if old else "",
+        new=new.isoformat(), payments_moved=moved)
+    return bill, moved

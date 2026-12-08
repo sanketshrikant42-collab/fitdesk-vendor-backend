@@ -335,7 +335,8 @@ class Importer:
                 trainer_share_includes_gst=True, remarks=txt(r.get("remarks"), 300),
                 status=Bill.STATUS_CANCELLED if cancelled else Bill.STATUS_ACTIVE,
                 cancelled_reason="Cancelled in v1.2.0" if cancelled else "", client_ref=f"v120-tx-{r['id']}")
-            stamp(Bill, b.pk, created_at=to_dt(r.get("created_at"), to_dt(r.get("payment_date"))))
+            made = to_dt(r.get("created_at"), to_dt(r.get("payment_date")))
+            stamp(Bill, b.pk, created_at=made, bill_date=timezone.localtime(made, IST).date() if made else None)
             Membership.objects.create(client=self.client, member=m, bill=b, plan=p, trainer=trainer, start_date=start,
                                       end_date=end, original_end_date=end,
                                       status=Membership.STATUS_CANCELLED if cancelled else Membership.STATUS_ACTIVE)

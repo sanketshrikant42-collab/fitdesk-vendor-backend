@@ -401,3 +401,56 @@ class ProfileTests(Base):
         s, b = self.req("GET", f"members/{self.m['id']}/", self.rec)
         self.assertEqual(len(b["member"]["visits"]["recent"]), 1)
         self.assertEqual(b["member"]["visits"]["recent"][0]["source"], "front_desk")
+
+
+class BillDateTests(Base):
+    """Back-dating a missed bill (8 Dec 2026): owner/manager only, up to a year, never the future."""
+
+    def setUp(self):
+        super().setUp()
+        self.m = self.member(name="Seeta Navpute", phone="8830834811")
+        from gym_core.services import today_for
+        self.today = today_for(self.gym)
+
+    def ago(self, days):
+        from datetime import timedelta
+        return (self.today - timedelta(days=days)).isoformat()
+
+    def test_default_is_today(self):
+        s, j = self.bill(self.rec, self.m["id"], self.monthly, amount_paid="1500")
+        self.assertEqual(j["bill"]["bill_date"], self.today.isoformat())
+        self.assertEqual(j["bill"]["payments"][0]["paid_on"], self.today.isoformat())
+
+    def test_manager_can_backdate_and_payment_follows(self):
+        s, j = self.bill(self.mgr, self.m["id"], self.monthly, amount_paid="1500", bill_date=self.ago(30), start_date=self.ago(30))
+        self.assertEqual(s, 201, j)
+        self.assertEqual(j["bill"]["bill_date"], self.ago(30))
+        self.assertEqual(j["bill"]["payments"][0]["paid_on"], self.ago(30))
+        html = self.client.get(f"/api/v1/bills/{j['bill']['id']}/receipt/", HTTP_AUTHORIZATION=f"Bearer {self.mgr}").content.decode()
+        from datetime import date
+        self.assertIn(date.fromisoformat(self.ago(30)).strftime("%d %b %Y").lstrip("0"), html)
+
+    def test_receptionist_cannot_backdate(self):
+        s, j = self.bill(self.rec, self.m["id"], self.monthly, amount_paid="1500", bill_date=self.ago(2))
+        self.assertEqual((s, j["error"]), (403, "backdate_not_allowed"))
+        s, j = self.bill(self.rec, self.m["id"], self.monthly, amount_paid="1500", payment_date=self.ago(2))
+        self.assertEqual((s, j["error"]), (403, "backdate_not_allowed"))
+
+    def test_limits(self):
+        from datetime import timedelta
+        s, j = self.bill(self.owner, self.m["id"], self.monthly, bill_date=(self.today + timedelta(days=1)).isoformat())
+        self.assertEqual(j["error"], "future_bill_date")
+        s, j = self.bill(self.owner, self.m["id"], self.monthly, bill_date=self.ago(400))
+        self.assertEqual(j["error"], "old_bill_date")
+
+    def test_owner_changes_date_of_existing_bill(self):
+        s, j = self.bill(self.rec, self.m["id"], self.monthly, amount_paid="1500")
+        bid = j["bill"]["id"]
+        self.assertEqual(self.req("POST", f"bills/{bid}/date/", self.mgr, {"bill_date": self.ago(10)})[1]["error"], "owner_only")
+        s, j = self.req("POST", f"bills/{bid}/date/", self.owner, {"bill_date": self.ago(10)})
+        self.assertEqual(s, 200, j)
+        self.assertEqual((j["bill"]["bill_date"], j["payments_moved"]), (self.ago(10), 1))
+        self.assertEqual(j["bill"]["payments"][0]["paid_on"], self.ago(10))
+        self.assertIsNotNone(j["bill"]["date_changed"])
+        s, j = self.req("GET", f"bills/?from={self.ago(10)}&to={self.ago(10)}", self.owner)
+        self.assertEqual(len(j["bills"]), 1)

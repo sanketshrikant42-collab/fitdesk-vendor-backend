@@ -222,6 +222,10 @@ class Bill(models.Model):
     created_by = models.ForeignKey(StaffUser, null=True, related_name="+", on_delete=models.SET_NULL)
     device = models.ForeignKey(StaffDevice, null=True, blank=True, related_name="+", on_delete=models.SET_NULL)
     created_at = models.DateTimeField(auto_now_add=True)
+    bill_date = models.DateField(null=True, blank=True, db_index=True,
+                                 help_text="Date printed on the receipt. Today, unless an owner/manager back-dated a missed bill.")
+    date_changed_at = models.DateTimeField(null=True, blank=True)
+    date_changed_by = models.ForeignKey(StaffUser, null=True, blank=True, related_name="+", on_delete=models.SET_NULL)
 
     class Meta:
         ordering = ["-created_at"]
@@ -232,6 +236,12 @@ class Bill(models.Model):
 
     def __str__(self):
         return self.receipt_no
+
+    def save(self, *args, **kwargs):
+        if self.bill_date is None:                       # default: today in the gym's time zone
+            from gym_core.services import today_for
+            self.bill_date = today_for(self.client)
+        super().save(*args, **kwargs)
 
 
 class Payment(models.Model):

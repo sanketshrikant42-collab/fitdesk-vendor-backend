@@ -276,7 +276,7 @@ def bill_quote(request):
 
 
 def _bill_qs(request):
-    return Bill.objects.filter(client=request.client).select_related("member", "plan", "trainer", "created_by").prefetch_related(
+    return Bill.objects.filter(client=request.client).select_related("member", "plan", "trainer", "created_by", "date_changed_by").prefetch_related(
         "payments__received_by", "memberships__member")
 
 
@@ -292,9 +292,9 @@ def bills(request):
     if request.GET.get("member_id"):
         qs = qs.filter(Q(member_id=request.GET["member_id"]) | Q(memberships__member_id=request.GET["member_id"])).distinct()
     if request.GET.get("from"):
-        qs = qs.filter(created_at__date__gte=S.parse_date(request.GET["from"], "from"))
+        qs = qs.filter(bill_date__gte=S.parse_date(request.GET["from"], "from"))
     if request.GET.get("to"):
-        qs = qs.filter(created_at__date__lte=S.parse_date(request.GET["to"], "to"))
+        qs = qs.filter(bill_date__lte=S.parse_date(request.GET["to"], "to"))
     if request.GET.get("q"):
         q = request.GET["q"].strip()
         qs = qs.filter(Q(receipt_no__icontains=q) | Q(member__name__icontains=q) | Q(member__phone__contains=q))
@@ -328,6 +328,15 @@ def bill_cancel(request, bill_id):
         raise ApiError(400, "already_cancelled", "This bill is already cancelled.")
     S.cancel_bill(request, b, json_body(request))
     return ok({"bill": S.bill_json(_bill_qs(request).get(pk=b.pk), with_links=False)})
+
+
+@endpoint("POST")
+@staff_required("billing", "edit")
+def bill_change_date(request, bill_id):
+    b = S.get_in_gym(Bill, request.client, bill_id, "Bill")
+    _, moved = S.change_bill_date(request, b, json_body(request))
+    return ok({"bill": S.bill_json(_bill_qs(request).get(pk=b.pk), with_links=True, base=S.public_base(request)),
+               "payments_moved": moved})
 
 
 @endpoint("GET")

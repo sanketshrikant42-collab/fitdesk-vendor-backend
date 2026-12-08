@@ -236,7 +236,7 @@ def summary(client, day):
     month = R.money(pays.filter(paid_on__gte=day.replace(day=1), paid_on__lte=day).aggregate(s=Sum("amount"))["s"] or 0)
     start = datetime.combine(day, time.min, tzinfo=tz)
     end = start + timedelta(days=1)
-    bills = Bill.objects.filter(client=client, status=Bill.STATUS_ACTIVE, created_at__gte=start, created_at__lt=end)
+    bills = Bill.objects.filter(client=client, status=Bill.STATUS_ACTIVE, bill_date=day)
     new_bills, renewals = bills.filter(kind=Bill.KIND_NEW).count(), bills.filter(kind=Bill.KIND_RENEWAL).count()
     new_members = Member.objects.filter(client=client, created_at__gte=start, created_at__lt=end).count()
     checkins = CheckIn.objects.filter(client=client, local_date=day).count()
